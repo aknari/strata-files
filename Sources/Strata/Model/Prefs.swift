@@ -3,6 +3,8 @@ import AppKit
 extension Notification.Name {
     package static let alternatingRowsChanged = Notification.Name("StrataAlternatingRowsChanged")
     package static let cloudRootCrumbsChanged = Notification.Name("StrataCloudRootCrumbsChanged")
+    package static let sidebarCustomIconsChanged = Notification.Name("StrataSidebarCustomIconsChanged")
+    package static let statusBarPathChanged = Notification.Name("StrataStatusBarPathChanged")
     package static let gitDiffWrappingChanged = Notification.Name("StrataGitDiffWrappingChanged")
     package static let gitIntegrationChanged = Notification.Name("StrataGitIntegrationChanged")
     package static let dimsIgnoredFilesChanged = Notification.Name("StrataDimsIgnoredFilesChanged")
@@ -124,6 +126,8 @@ package final class Prefs: PreviewTextSettings {
         static let sidebarSectionOrder = "sidebarSectionOrder"
         static let hiddenSidebarSections = "hiddenSidebarSections"
         static let hiddenSidebarItems = "hiddenSidebarItems"
+        static let sidebarCustomIcons = "sidebarCustomIcons"
+        static let statusBarShowsPath = "statusBarShowsPath"
         static let sidebarShowsDiskSpace = "sidebarShowsDiskSpace"
         static let sidebarSeparatesDevices = "sidebarSeparatesDevices"
         static let newFileExtension = "newFileExtension"
@@ -204,6 +208,26 @@ package final class Prefs: PreviewTextSettings {
             guard newValue != hiddenSidebarItems else { return }
             defaults.set(newValue.sorted(), forKey: Key.hiddenSidebarItems)
             notifications.post(name: .sidebarHiddenChanged, object: self)
+        }
+    }
+
+    /// Folders with an icon of their own (painted in Finder or with an Icon file) show it in the sidebar, in its colors.
+    package var sidebarCustomIcons: Bool {
+        get { defaults.object(forKey: Key.sidebarCustomIcons) as? Bool ?? true }
+        set {
+            guard sidebarCustomIcons != newValue else { return }
+            defaults.set(newValue, forKey: Key.sidebarCustomIcons)
+            notifications.post(name: .sidebarCustomIconsChanged, object: self)
+        }
+    }
+
+    /// The bottom status bar shows the full path of the shown folder, or of the selected item.
+    package var statusBarShowsPath: Bool {
+        get { defaults.object(forKey: Key.statusBarShowsPath) as? Bool ?? true }
+        set {
+            guard statusBarShowsPath != newValue else { return }
+            defaults.set(newValue, forKey: Key.statusBarShowsPath)
+            notifications.post(name: .statusBarPathChanged, object: self)
         }
     }
 

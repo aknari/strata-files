@@ -90,5 +90,6 @@ extension BrowserViewController {
             else { preferences.gridIconSize = size }
             folderOptions?.refresh()
         }
+        footerDidChange()
     }
 }

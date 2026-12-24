@@ -145,6 +145,8 @@ final class PaneHostViewController: NSViewController {
     private let header: PaneHeaderView
     private let status: BrowserStatusView
     private let statusBar = NSView()
+    private let footerPathBar = BrowserPathBarView()
+    private var statusHeight: NSLayoutConstraint?
     private var underToolbar: NSLayoutConstraint?
     private var underHeader: NSLayoutConstraint?
     private var aboveBottom: NSLayoutConstraint?
@@ -176,12 +178,15 @@ final class PaneHostViewController: NSViewController {
         browser.view.translatesAutoresizingMaskIntoConstraints = false
         browser.view.clipsToBounds = true
         status.translatesAutoresizingMaskIntoConstraints = false
+        footerPathBar.translatesAutoresizingMaskIntoConstraints = false
+        footerPathBar.isHidden = true
         let hairline = NSBox()
         hairline.boxType = .separator
         hairline.translatesAutoresizingMaskIntoConstraints = false
         statusBar.translatesAutoresizingMaskIntoConstraints = false
         statusBar.isHidden = true
         statusBar.addSubview(hairline)
+        statusBar.addSubview(footerPathBar)
         statusBar.addSubview(status)
         root.addSubview(browser.view)
         root.addSubview(header)
@@ -196,15 +201,21 @@ final class PaneHostViewController: NSViewController {
             statusBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             statusBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             statusBar.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            statusBar.heightAnchor.constraint(equalToConstant: 26),
             hairline.leadingAnchor.constraint(equalTo: statusBar.leadingAnchor),
             hairline.trailingAnchor.constraint(equalTo: statusBar.trailingAnchor),
             hairline.topAnchor.constraint(equalTo: statusBar.topAnchor),
-            status.topAnchor.constraint(equalTo: statusBar.topAnchor),
+            footerPathBar.leadingAnchor.constraint(equalTo: statusBar.leadingAnchor),
+            footerPathBar.trailingAnchor.constraint(equalTo: statusBar.trailingAnchor),
+            footerPathBar.topAnchor.constraint(equalTo: statusBar.topAnchor),
+            status.topAnchor.constraint(equalTo: footerPathBar.bottomAnchor),
             status.bottomAnchor.constraint(equalTo: statusBar.bottomAnchor),
+            status.heightAnchor.constraint(equalToConstant: 26),
             status.leadingAnchor.constraint(equalTo: statusBar.leadingAnchor),
             status.trailingAnchor.constraint(equalTo: statusBar.trailingAnchor),
         ])
+        let statusHeight = statusBar.heightAnchor.constraint(equalToConstant: 26)
+        self.statusHeight = statusHeight
+        statusHeight.isActive = true
         aboveBottom = browser.view.bottomAnchor.constraint(equalTo: root.bottomAnchor)
         aboveStatus = browser.view.bottomAnchor.constraint(equalTo: statusBar.topAnchor)
         aboveBottom?.isActive = true
@@ -218,7 +229,11 @@ final class PaneHostViewController: NSViewController {
     /// A per-pane status line (dual-pane mode), or nil to hide it.
     func setStatus(_ footer: BrowserFooter?) {
         loadViewIfNeeded()
-        status.show(footer ?? BrowserFooter(), for: footer == nil ? nil : browser)
+        let shown = footer ?? BrowserFooter()
+        status.show(shown, for: footer == nil ? nil : browser)
+        footerPathBar.show(path: shown.path)
+        footerPathBar.isHidden = shown.path.isEmpty
+        statusHeight?.constant = 26 + (shown.path.isEmpty ? 0 : BrowserPathBarView.height)
         statusBar.isHidden = footer == nil
         hold(footer == nil ? aboveBottom : aboveStatus, over: footer == nil ? aboveStatus : aboveBottom)
     }

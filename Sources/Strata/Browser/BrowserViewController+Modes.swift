@@ -203,6 +203,13 @@ extension BrowserViewController: FileCollectionViewDelegate {
         openInNewTab(folder, from: view)
     }
 
+    /// Context menu: opens the one selected folder in a new tab, in this pane or as a window tab.
+    @objc func openSelectionInNewTab(_ sender: Any?) {
+        let folders = selectedEntries.filter(\.isFolder)
+        guard folders.count == 1 else { return Sounds.beep() }
+        delegate?.browser(self, openInNewTab: folders[0].url)
+    }
+
     func openInNewTab(_ folder: URL, from source: NSViewController?) -> Bool {
         guard preferences.tabsInPanes, let delegate else { return false }
         // A slow folder can still show the previous rows. Consume the gesture so it can't open a stale row normally.

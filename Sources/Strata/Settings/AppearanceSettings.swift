@@ -12,6 +12,8 @@ struct AppearanceSettings: View {
     @State private var cloudRoots: Bool
     @State private var showsDiskSpace: Bool
     @State private var separatesDevices: Bool
+    @State private var customIcons: Bool
+    @State private var showsPath: Bool
 
     init(themes: ThemeChoices, preferences: Prefs) {
         self.themes = themes
@@ -24,6 +26,8 @@ struct AppearanceSettings: View {
         _cloudRoots = State(initialValue: preferences.cloudRootCrumbs)
         _showsDiskSpace = State(initialValue: preferences.sidebarShowsDiskSpace)
         _separatesDevices = State(initialValue: preferences.sidebarSeparatesDevices)
+        _customIcons = State(initialValue: preferences.sidebarCustomIcons)
+        _showsPath = State(initialValue: preferences.statusBarShowsPath)
     }
 
     var body: some View {
@@ -106,6 +110,16 @@ struct AppearanceSettings: View {
                     showsDiskSpace = $0
                     preferences.sidebarShowsDiskSpace = $0
                 })).settingAnchor(.sidebarDiskSpace)
+                Toggle(isOn: Binding(get: { customIcons }, set: { customIcons = $0; preferences.sidebarCustomIcons = $0 })) {
+                    Text("Show custom folder icons in the sidebar")
+                    Text("Folders with an icon of their own show it in full color in the sidebar. Other rows keep their symbol.")
+                }.settingAnchor(.sidebarCustomIcons)
+            }
+            Section("Status Bar") {
+                Toggle(isOn: Binding(get: { showsPath }, set: { showsPath = $0; preferences.statusBarShowsPath = $0 })) {
+                    Text("Show the full path in the status bar")
+                    Text("The bottom bar shows the folder path, or the path of the selected item. Turn off to show only counts and free space.")
+                }.settingAnchor(.statusBarPath)
             }
         }
         .formStyle(.grouped)
@@ -120,6 +134,8 @@ struct AppearanceSettings: View {
         .onReceive(preferences.notifications.publisher(for: .cloudRootCrumbsChanged, object: preferences)) { _ in cloudRoots = preferences.cloudRootCrumbs }
         .onReceive(preferences.notifications.publisher(for: .sidebarDiskSpaceChanged, object: preferences)) { _ in showsDiskSpace = preferences.sidebarShowsDiskSpace }
         .onReceive(preferences.notifications.publisher(for: .sidebarDevicesChanged, object: preferences)) { _ in separatesDevices = preferences.sidebarSeparatesDevices }
+        .onReceive(preferences.notifications.publisher(for: .sidebarCustomIconsChanged, object: preferences)) { _ in customIcons = preferences.sidebarCustomIcons }
+        .onReceive(preferences.notifications.publisher(for: .statusBarPathChanged, object: preferences)) { _ in showsPath = preferences.statusBarShowsPath }
         .onReceive(preferences.notifications.publisher(for: .alternatingRowsChanged, object: preferences)) { _ in alternatingRows = preferences.alternatingRows }
     }
 }

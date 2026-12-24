@@ -37,6 +37,7 @@ struct BrowserContextMenu {
         var groupSelectionTitle: String?
         var offersDownloadLink = false
         var offersCalculateSize = false
+        var canOpenInNewTab = false
         var favoriteTags: [FinderTag] = []
         var isInRepository = false
     }
@@ -174,6 +175,10 @@ struct BrowserContextMenu {
     private func addOpenAndShareItems(to menu: NSMenu, inTrash: Bool) {
         let selected = facts.selection
         add(.openSelection, to: menu)
+        if facts.canOpenInNewTab {
+            addTitled(String(localized: "Open in New Tab"), #selector(BrowserViewController.openSelectionInNewTab(_:)),
+                      "plus.rectangle.on.rectangle", to: menu)
+        }
         // Containers: what can be done to them, then a shell in one.
         if !facts.containers.isEmpty {
             menu.addItem(.separator())

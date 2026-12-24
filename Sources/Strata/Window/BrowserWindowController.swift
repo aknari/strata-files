@@ -152,6 +152,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(folderNamesRead), name: .folderNamesRead,
                                                object: services.folderNames)
         services.preferences.notifications.addObserver(self, selector: #selector(sidebarModePrefChanged), name: .prefsChanged, object: nil)
+        services.preferences.notifications.addObserver(self, selector: #selector(statusBarPathPrefChanged), name: .statusBarPathChanged, object: nil)
         services.remote.notifications.addObserver(self, selector: #selector(serverDisconnected(_:)), name: .remoteServerDisconnected, object: services.remote.servers)
         for (name, action) in [(Notification.Name.volumeEjectionStarting, #selector(volumeEjectionStarting(_:))),
                                (.volumeEjected, #selector(volumeEjected(_:)))] {
@@ -793,6 +794,10 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     @objc private func sidebarModePrefChanged() {
         toolbarItems.sidebarMode?.selectedIndex = services.preferences.sidebarShowsTree ? 1 : 0
         updateHeaders()
+    }
+
+    @objc private func statusBarPathPrefChanged() {
+        refreshStatus()
     }
 
     @objc func viewModeChanged(_ sender: NSToolbarItemGroup) {

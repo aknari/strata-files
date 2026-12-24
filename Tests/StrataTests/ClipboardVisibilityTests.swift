@@ -69,24 +69,27 @@ import os
         #expect(tree.snapshot() == ["a.txt"])
     }
 
-    @Test func capacityStaysAnchoredAcrossCountsScanProgressAndClipboardUpdates() throws {
+    @Test func capacityStaysCenteredAcrossCountsScanProgressAndClipboardUpdates() throws {
         let environment = try IndependentEnvironment()
         let clipboard = environment.services.clipboard
         let view = BrowserStatusView(clipboard: clipboard)
         view.frame = NSRect(x: 0, y: 0, width: 360, height: 28)
-        func capacityFrame(_ details: String, _ capacity: String) -> CGRect {
+        func capacityFrame(_ details: String, _ capacity: String) -> (capacity: CGRect, group: CGRect) {
             view.show(BrowserFooter(details: details, capacity: capacity), for: nil)
             view.layoutSubtreeIfNeeded()
-            return view.convert(view.capacityLabel.bounds, from: view.capacityLabel)
+            let capacity = view.convert(view.capacityLabel.bounds, from: view.capacityLabel)
+            let details = view.convert(view.label.bounds, from: view.label)
+            return (capacity, details.union(capacity))
         }
         let first = capacityFrame("9 items", "58.96 GB free")
         let tree = try TestTree("chosen")
         clipboard.write([tree.url("chosen")], cut: false)
         let updated = capacityFrame("1,000 items · 99 selected · Indexing 100,000 items…", "51.11 GB free")
-        #expect(first.width > 0 && first.minX == updated.minX && first.maxX == updated.maxX)
-        #expect(updated.maxX <= view.bounds.maxX)
+        #expect(first.capacity.width > 0 && first.capacity.maxX <= view.bounds.maxX)
+        #expect(updated.capacity.maxX <= view.bounds.maxX && updated.capacity.width > 0)
+        #expect(abs(first.group.midX - view.bounds.midX) <= 1)
         let resized = capacityFrame("1 item", "100.00 GB free")
-        #expect(resized.maxX == first.maxX)
+        #expect(abs(resized.group.midX - view.bounds.midX) <= 1 && resized.capacity.maxX <= view.bounds.maxX)
         _ = capacityFrame("Results", "")
         #expect(view.capacityLabel.isHidden)
     }

@@ -15,7 +15,9 @@ package final class IconCache {
     final class PathIcon {
         let image: NSImage
         let canTint: Bool
-        init(_ image: NSImage, canTint: Bool) { self.image = image; self.canTint = canTint }
+        /// The item has an icon of its own, set in Finder or with an Icon file.
+        let custom: Bool
+        init(_ image: NSImage, canTint: Bool, custom: Bool) { self.image = image; self.canTint = canTint; self.custom = custom }
     }
 
     private let byPath: NSCache<NSString, PathIcon>
@@ -143,6 +145,15 @@ package final class IconCache {
         return icon(forType: kind)
     }
 
+    /// The folder's own icon once read, in its colors; nil when it has none or the read hasn't finished. The read
+    /// starts here, and `.iconsLoaded` says when it arrives.
+    package func customIcon(forPath path: String) -> NSImage? {
+        if let cached = cachedIcon(at: path) { return cached.custom ? cached.image : nil }
+        if shownKinds[path] == nil { shownKinds[path] = .folder }
+        reads.request(path)
+        return nil
+    }
+
     package func loaded() async {
         await reads.settled()
     }
@@ -196,10 +207,10 @@ package final class IconCache {
             let resolved: PathIcon
             switch icon {
             case .known(let known):
-                resolved = PathIcon(documentIcon(known), canTint: false)
+                resolved = PathIcon(documentIcon(known), canTint: false, custom: false)
             case .made(let made):
                 let image = made.pixels != nil && made.pixels == pixels(of: kind) ? shown : made.image
-                resolved = PathIcon(image, canTint: !made.custom)
+                resolved = PathIcon(image, canTint: !made.custom, custom: made.custom)
             }
             byPath.setObject(resolved, forKey: path as NSString)
             if awaitingTint.remove(path) != nil || resolved.image !== shown {
@@ -304,11 +315,12 @@ package final class IconCache {
     /// An icon pasted onto the item in Finder, which `URLResourceKey.customIconKey` doesn't report: Finder's
     /// kHasCustomIcon flag, in the high byte of the Finder flags at offset 8 of its Finder info.
     nonisolated private static func hasCustomIcon(_ path: String) -> Bool {
+        let iconFile = FileManager.default.fileExists(atPath: (path as NSString).appendingPathComponent("Icon\r"))
         var info = [UInt8](repeating: 0, count: 32)
         let count = getxattr(path, "com.apple.FinderInfo", &info, info.count, 0, XATTR_NOFOLLOW)
-        if count < 0, errno == ENOATTR { return false }
+        if count < 0, errno == ENOATTR { return iconFile }
         guard count == info.count else { return true }
-        return info[8] & 0x04 != 0
+        return info[8] & 0x04 != 0 || iconFile
     }
 }
 

@@ -9,8 +9,14 @@ extension BrowserWindowController: BrowserViewControllerDelegate {
     }
 
     func browser(_ browser: BrowserViewController, openInNewTab folder: URL) {
-        guard !isClosed, let side = panes.firstIndex(where: { $0.browser === browser }) else { return }
-        openPaneTab(at: folder, inSide: side)
+        guard !isClosed else { return }
+        if services.preferences.tabsInPanes {
+            guard let side = panes.firstIndex(where: { $0.browser === browser }) else { return }
+            openPaneTab(at: folder, inSide: side)
+        } else {
+            let name = groupWorkspaceName
+            services.windows.openTab(at: folder, in: self)?.workspaceName = name
+        }
     }
 
     func browserOpenEnclosingFolder(_ browser: BrowserViewController) -> Bool {

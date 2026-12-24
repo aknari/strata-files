@@ -176,6 +176,25 @@ final class FolderTreeController: NSViewController {
         NotificationCenter.default.addObserver(self, selector: #selector(volumesChanged), name: .placesChecked, object: places)
         remote.notifications.addObserver(self, selector: #selector(volumesChanged), name: .remoteServersChanged, object: remote.servers)
         remote.notifications.addObserver(self, selector: #selector(volumesChanged), name: .networkSharesChanged, object: remote.shares)
+        preferences.notifications.addObserver(self, selector: #selector(customIconsChanged), name: .sidebarCustomIconsChanged, object: preferences)
+        NotificationCenter.default.addObserver(self, selector: #selector(iconsLoaded(_:)), name: .iconsLoaded, object: nil)
+    }
+
+    @objc private func customIconsChanged() {
+        refreshVisibleIcons()
+    }
+
+    @objc private func iconsLoaded(_ notification: Notification) {
+        guard preferences.sidebarCustomIcons, let paths = notification.userInfo?["paths"] as? Set<String>, !paths.isEmpty else { return }
+        for node in visibleNodes() where paths.contains(node.url.path) { outline.reloadItem(node) }
+    }
+
+    private func refreshVisibleIcons() {
+        for node in visibleNodes() { outline.reloadItem(node) }
+    }
+
+    private func visibleNodes() -> [FolderNode] {
+        (0..<outline.numberOfRows).compactMap { outline.item(atRow: $0) as? FolderNode }
     }
 
     isolated deinit { stopObservingChanges() }
@@ -630,7 +649,8 @@ extension FolderTreeController: NSOutlineViewDataSource, NSOutlineViewDelegate {
         let help = node.share?.address.string ?? Format.tildePath(node.url)
         let connected = node.share != nil && node.kind == .folder
         cell.configure(title: node.title, symbol: node.symbol, tint: connected ? .systemGreen : nil, help: help,
-                       ejection: ejection(for: node), progress: cloudProgress?(node.url))
+                       ejection: ejection(for: node), progress: cloudProgress?(node.url),
+                       customIconPath: node.kind == .folder && preferences.sidebarCustomIcons && !Trash.isTrash(node.url) ? node.url.path : nil)
         return cell
     }
 

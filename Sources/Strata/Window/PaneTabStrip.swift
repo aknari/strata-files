@@ -46,10 +46,10 @@ final class PaneTabStrip: NSView, ColorThemeUpdating, NSDraggingSource {
     private var pressedAt: NSPoint = .zero
     private static let dragThreshold: CGFloat = 4
     private var tabs: [ObjectIdentifier: PaneTabView] = [:]
+    private let track = NSView()
     private let scrollView = NSScrollView()
     private let row = NSView()
     private let newButton = NSButton()
-    private let border = NSView()
 
     private enum Target: Equatable {
         case tab(ObjectIdentifier)
@@ -73,8 +73,9 @@ final class PaneTabStrip: NSView, ColorThemeUpdating, NSDraggingSource {
         newButton.target = self
         newButton.action = #selector(newPressed)
         newButton.setAccessibilityLabel(String(localized: "New Tab"))
-        border.wantsLayer = true
-        for view in [scrollView, newButton, border] { addSubview(view) }
+        track.wantsLayer = true
+        track.layer?.cornerRadius = 8
+        for view in [track, scrollView, newButton] { addSubview(view) }
         setAccessibilityElement(true)
         setAccessibilityRole(.tabGroup)
         registerForDraggedTypes([.paneTab] + FileDrop.types)
@@ -154,7 +155,7 @@ final class PaneTabStrip: NSView, ColorThemeUpdating, NSDraggingSource {
         }
         if keepVisible, let selected { row.scrollToVisible(selected.frame) }
         newButton.frame = NSRect(x: visibleWidth, y: 0, width: Self.newButtonWidth, height: bounds.height)
-        border.frame = NSRect(x: 0, y: 0, width: bounds.width, height: 1)
+        track.frame = NSRect(x: 2, y: 3, width: max(0, visibleWidth - 4), height: bounds.height - 6)
     }
 
     private func target(at point: NSPoint) -> Target? {
@@ -337,7 +338,7 @@ final class PaneTabStrip: NSView, ColorThemeUpdating, NSDraggingSource {
     func updateColorTheme() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             layer?.backgroundColor = ThemeStyle.surface(.content).cgColor
-            border.layer?.backgroundColor = ThemeStyle.border.cgColor
+            track.layer?.backgroundColor = ThemeStyle.iconSelection.cgColor
         }
         for tab in tabs.values { tab.updateColorTheme() }
     }
@@ -351,6 +352,7 @@ final class PaneTabStrip: NSView, ColorThemeUpdating, NSDraggingSource {
 private final class PaneTabView: NSView, ColorThemeUpdating {
     var onSelect: (() -> Void)?
     var onClose: (() -> Void)?
+    private let pill = NSView()
     private let icon = NSImageView()
     private let label = NSTextField(labelWithString: "")
     private let closeButton = NSButton()
@@ -373,9 +375,15 @@ private final class PaneTabView: NSView, ColorThemeUpdating {
         closeButton.target = self
         closeButton.action = #selector(closePressed)
         closeButton.setAccessibilityLabel(String(localized: "Close Tab", comment: "Accessibility and menu: closes a pane's tab"))
+        pill.wantsLayer = true
+        pill.layer?.cornerRadius = 8
+        pill.layer?.shadowColor = NSColor.black.cgColor
+        pill.layer?.shadowOpacity = 0.16
+        pill.layer?.shadowRadius = 1.5
+        pill.layer?.shadowOffset = NSSize(width: 0, height: -0.5)
         indicator.wantsLayer = true
         indicator.setAccessibilityIdentifier("tab-indicator")
-        for view in [icon, label, closeButton, indicator] { addSubview(view) }
+        for view in [pill, icon, label, closeButton, indicator] { addSubview(view) }
         setAccessibilityElement(true)
         setAccessibilityRole(.radioButton)
     }
@@ -413,17 +421,19 @@ private final class PaneTabView: NSView, ColorThemeUpdating {
 
     func reveal(_ revealed: Bool) {
         closeButton.alphaValue = revealed ? 1 : 0
+        updateColorTheme()
     }
 
     override func layout() {
         super.layout()
-        icon.frame = NSRect(x: 10, y: (bounds.height - 14) / 2, width: 14, height: 14)
-        let trailing = closeFrame?.minX ?? bounds.width - 10
+        pill.frame = NSRect(x: 4, y: 3, width: max(0, bounds.width - 8), height: bounds.height - 6)
+        icon.frame = NSRect(x: 12, y: (bounds.height - 14) / 2, width: 14, height: 14)
+        let trailing = closeFrame?.minX ?? bounds.width - 12
         let height = label.intrinsicContentSize.height
         label.frame = NSRect(x: icon.frame.maxX + 6, y: (bounds.height - height) / 2,
                              width: max(0, trailing - icon.frame.maxX - 10), height: height)
         closeButton.frame = closeFrame ?? .zero
-        indicator.frame = NSRect(x: 0, y: 0, width: bounds.width, height: 2)
+        indicator.frame = .zero
     }
 
     override func accessibilityChildren() -> [Any]? { closeButton.isHidden ? [] : [closeButton] }
@@ -438,12 +448,24 @@ private final class PaneTabView: NSView, ColorThemeUpdating {
     func updateColorTheme() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             layer?.backgroundColor = nil
-            if isShown { layer?.backgroundColor = ThemeStyle.iconSelection.cgColor }
             layer?.borderColor = ThemeStyle.accent.cgColor
+            let isDark = effectiveAppearance.isDark
+            let revealed = closeButton.alphaValue > 0
+            if isShown {
+                pill.isHidden = false
+                pill.layer?.backgroundColor = (isDark ? NSColor(white: 0.34, alpha: 1) : .white).cgColor
+            } else if revealed {
+                pill.isHidden = false
+                pill.layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.07).cgColor
+                pill.layer?.shadowOpacity = 0
+            } else {
+                pill.isHidden = true
+            }
+            if isShown { pill.layer?.shadowOpacity = 0.16 }
             indicator.layer?.backgroundColor = ThemeStyle.accent.cgColor
         }
         label.textColor = isShown ? .labelColor : .secondaryLabelColor
-        icon.contentTintColor = isShown && isFocused ? ThemeStyle.accent : .tertiaryLabelColor
+        icon.contentTintColor = isShown && isFocused ? ThemeStyle.accent : (isShown ? .secondaryLabelColor : .tertiaryLabelColor)
     }
 
     override func viewDidChangeEffectiveAppearance() {

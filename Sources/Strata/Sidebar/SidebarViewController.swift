@@ -181,6 +181,8 @@ final class SidebarViewController: NSViewController {
         for name in [Notification.Name.sidebarHiddenChanged, .sidebarDevicesChanged] {
             preferences.notifications.addObserver(self, selector: #selector(sidebarLayoutChanged(_:)), name: name, object: preferences)
         }
+        preferences.notifications.addObserver(self, selector: #selector(sidebarCustomIconsChanged), name: .sidebarCustomIconsChanged, object: preferences)
+        NotificationCenter.default.addObserver(self, selector: #selector(sidebarIconsLoaded(_:)), name: .iconsLoaded, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(trashMayHaveChanged),
                                                name: .operationLogChanged, object: services.transfers.history)
         for name in [Notification.Name.trashChanged, NSApplication.didBecomeActiveNotification] {
@@ -652,9 +654,43 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
             cell.identifier = id
             return cell
         }()
-        cell.configure(title: item.title, symbol: item.symbol, tint: item.tint, help: item.help, ejection: ejection(for: item),
-                       space: item.diskURL.flatMap { diskSpace.value(for: $0) }, progress: cloudProgress(at: item.url))
+        configure(cell, item: item)
         return cell
+    }
+
+    /// A folder row shows the folder's own icon, in its colors, when the preference is on. The Trash keeps its symbol,
+    /// which also says whether it has anything in it.
+    private func customIconPath(for item: SidebarItem) -> String? {
+        guard preferences.sidebarCustomIcons, case .folder(let url) = item.target, !Trash.isTrash(url) else { return nil }
+        return url.path
+    }
+
+    private func configure(_ cell: SidebarCellView, item: SidebarItem) {
+        cell.configure(title: item.title, symbol: item.symbol, tint: item.tint, help: item.help, ejection: ejection(for: item),
+                       space: item.diskURL.flatMap { diskSpace.value(for: $0) }, progress: cloudProgress(at: item.url),
+                       customIconPath: customIconPath(for: item))
+    }
+
+    /// The preference changed, or a folder's own icon finished loading: redraw the rows that show one.
+    @objc private func sidebarCustomIconsChanged() {
+        refreshSidebarIcons()
+    }
+
+    @objc private func sidebarIconsLoaded(_ notification: Notification) {
+        guard preferences.sidebarCustomIcons, let paths = notification.userInfo?["paths"] as? Set<String>, !paths.isEmpty else { return }
+        for row in 0..<outline.numberOfRows {
+            guard let item = outline.item(atRow: row) as? SidebarItem, let path = item.url?.path, paths.contains(path),
+                  let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarCellView else { continue }
+            configure(cell, item: item)
+        }
+    }
+
+    private func refreshSidebarIcons() {
+        for row in 0..<outline.numberOfRows {
+            guard let item = outline.item(atRow: row) as? SidebarItem,
+                  let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarCellView else { continue }
+            configure(cell, item: item)
+        }
     }
 
     func currentFolder(_ folder: SidebarFolder?) -> URL? {
@@ -910,6 +946,8 @@ final class SidebarCellView: NSTableCellView {
         usageBar.translatesAutoresizingMaskIntoConstraints = false
         usageBar.isHidden = true
         icon.translatesAutoresizingMaskIntoConstraints = false
+        icon.imageScaling = .scaleProportionallyUpOrDown
+        icon.imageAlignment = .alignCenter
         label.translatesAutoresizingMaskIntoConstraints = false
         label.lineBreakMode = .byTruncatingTail
         capacity.translatesAutoresizingMaskIntoConstraints = false
@@ -932,6 +970,7 @@ final class SidebarCellView: NSTableCellView {
             icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
             icon.centerYAnchor.constraint(equalTo: label.centerYAnchor),
             iconWidth,
+            icon.heightAnchor.constraint(equalTo: icon.widthAnchor),
             label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 7),
             titleToCapacity, capacityAtEdge,
             capacity.firstBaselineAnchor.constraint(equalTo: label.firstBaselineAnchor),
@@ -966,11 +1005,15 @@ final class SidebarCellView: NSTableCellView {
     }
 
     private var tint: NSColor?
+    /// The row shows the folder's own icon, so the symbol and its tint are not used.
+    private var showsCustomIcon = false
 
     func configure(title: String, symbol: String, tint: NSColor? = nil, help: String? = nil, ejection: Ejection? = nil,
-                   space: VolumeSpace? = nil, progress: CloudProgress? = nil) {
+                   space: VolumeSpace? = nil, progress: CloudProgress? = nil, customIconPath: String? = nil) {
         label.stringValue = title
-        icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        let custom = customIconPath.flatMap { IconCache.shared.customIcon(forPath: $0) }
+        showsCustomIcon = custom != nil
+        icon.image = custom ?? NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
         self.tint = tint
         rowHelp = help
         self.ejection = ejection
@@ -1062,8 +1105,8 @@ final class SidebarCellView: NSTableCellView {
         let metrics = SidebarMetrics(rowSizeStyle)
         label.font = .systemFont(ofSize: metrics.textSize)
         capacity.font = .monospacedDigitSystemFont(ofSize: metrics.textSize - 2, weight: .regular)
-        icon.symbolConfiguration = tint == nil ? .init(pointSize: metrics.symbolSize, weight: .regular)
-            : .init(pointSize: metrics.tagDotSize, weight: .semibold)
+        icon.symbolConfiguration = showsCustomIcon ? nil : (tint == nil ? .init(pointSize: metrics.symbolSize, weight: .regular)
+            : .init(pointSize: metrics.tagDotSize, weight: .semibold))
         iconWidth.constant = metrics.symbolWidth
         ejectButton.symbolConfiguration = .init(pointSize: metrics.textSize, weight: .regular)
         ejectButtonSize.constant = metrics.buttonSize
@@ -1077,7 +1120,7 @@ final class SidebarCellView: NSTableCellView {
     private func applyColors() {
         label.textColor = Self.ink
         capacity.textColor = Self.iconInk
-        icon.contentTintColor = tint ?? Self.iconInk
+        icon.contentTintColor = showsCustomIcon ? nil : (tint ?? Self.iconInk)
         ejectButton.contentTintColor = Self.iconInk
         usageBar.needsDisplay = true
         cloudButton.needsDisplay = true

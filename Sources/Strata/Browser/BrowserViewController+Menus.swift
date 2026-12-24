@@ -77,6 +77,7 @@ extension BrowserViewController {
             item.representedObject = pair
             menu.addItem(item)
         }
+        menu.items.first { $0.action == #selector(openSelectionInNewTab(_:)) }?.representedObject = selection
         if let owner = viewIfLoaded?.window?.windowController as? BrowserWindowController, owner.gitChange(in: self) != nil {
             let item = StrataCommand.showGitChanges.menuItem(target: owner, withShortcut: false)
             item.representedObject = selection
@@ -117,6 +118,8 @@ extension BrowserViewController {
             selectionIsStacks: selectionIsStacks,
             hasStackProjects: offersStacks && !stackProjectDirectories().isEmpty,
             appliedTags: { [weak self] in self?.appliedStandardTags(selected.map(\.url)) ?? [:] },
+            canOpenInNewTab: selected.count == 1 && selected[0].isFolder
+                && !isOnServer && !isInsideArchive && !isInContainerCopy && !Trash.contains(selected[0].url),
             favoriteTags: services.tags.catalog.favorites,
             isInRepository: directory.flatMap(services.git.repository(containing:)) != nil)
     }
@@ -299,6 +302,7 @@ extension BrowserViewController: NSMenuItemValidation, PaneCommandState {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         guard let action = item.action else { return true }
         if action == #selector(runCustomAction(_:)) { return customActionRequest(item) != nil }
+        if action == #selector(openSelectionInNewTab(_:)) { return selectedEntries.filter(\.isFolder).count == 1 }
         if action == #selector(manageCustomActions(_:)) { return item.target === self }
         if action == StrataCommand.calculateSize.action {
             return (item.representedObject as? SizeCalculation)?.target.matches(self) == true && !services.index.isOn

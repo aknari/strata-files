@@ -1153,6 +1153,14 @@ final class BrowserViewController: NSViewController {
         }
         var footer = BrowserFooter(details: parts.joined(separator: "  ·  "))
         footer.capacity = freeSpace ?? ""
+        if preferences.statusBarShowsPath, accountBrowser == nil, serverKind == nil {
+            let selected = selectedEntries
+            if selected.count == 1 {
+                footer.path = selected[0].url.path
+            } else if let folder = displayedDirectory ?? directory {
+                footer.path = folder.path
+            }
+        }
         return footer
     }
 

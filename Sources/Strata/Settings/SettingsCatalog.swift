@@ -22,7 +22,7 @@ nonisolated enum SettingID: String, CaseIterable, Sendable {
     case language, hiddenFiles, foldersFirst, addressBars, tabsInPanes, reopenWindows, archives, quickLook, autoplayVideoPreviews, returnKey, doubleClickBackground, newWindowFolder
     case newFileExtension, updates, verifyCopies, gitIntegration, dimIgnoredFiles, dockSearch, defaultFileBrowser, commandLine
     case indexFiles, rebuildIndex, excludedFolders, fullDiskAccess, searchSyntax, terminalApp
-    case appearance, colorTheme, windowTint, density, textSize, alternatingRows, iconPreviews, cloudRootCrumbs, separateDevices, sidebarDiskSpace, shortcuts, customActions, confirmCustomActions
+    case appearance, colorTheme, windowTint, density, textSize, alternatingRows, iconPreviews, cloudRootCrumbs, separateDevices, sidebarDiskSpace, sidebarCustomIcons, statusBarPath, shortcuts, customActions, confirmCustomActions
     case folderView, folderGrouping, folderSort, iconSize, itemInfo, folderInfo, listColumns, nameExtensions, fitColumnWidths
 
     var requiresFolder: Bool { [.folderView, .folderGrouping, .folderSort, .iconSize].contains(self) }
@@ -76,6 +76,8 @@ enum SettingsCatalog {
               "dropbox icloud google drive onedrive box cloud storage path bar breadcrumbs"),
         entry(.sidebarDiskSpace, .appearance, "Show free space beside disks", "sidebar available free capacity drives volumes"),
         entry(.separateDevices, .appearance, "Devices in their own section", "sidebar devices disks drives volumes locations section separate"),
+        entry(.sidebarCustomIcons, .appearance, "Show custom folder icons in the sidebar", "sidebar folder icons custom colored icons favorites"),
+        entry(.statusBarPath, .appearance, "Show the full path in the status bar", "status bar footer path route location breadcrumbs selected file"),
         entry(.customActions, .actions, "Custom Actions", "custom actions context menu scripts tools shortcuts extensions"),
         entry(.confirmCustomActions, .actions, "Ask before running custom actions", "custom actions confirmation prompt review run"),
         entry(.shortcuts, .shortcuts, "Shortcuts", "keyboard shortcuts key bindings hotkeys"),

@@ -50,6 +50,7 @@ final class PaneTabStrip: NSView, ColorThemeUpdating, NSDraggingSource {
     private let scrollView = NSScrollView()
     private let row = NSView()
     private let newButton = NSButton()
+    private let newButtonCircle = NSView()
 
     private enum Target: Equatable {
         case tab(ObjectIdentifier)
@@ -74,8 +75,8 @@ final class PaneTabStrip: NSView, ColorThemeUpdating, NSDraggingSource {
         newButton.action = #selector(newPressed)
         newButton.setAccessibilityLabel(String(localized: "New Tab"))
         track.wantsLayer = true
-        track.layer?.cornerRadius = 8
-        for view in [track, scrollView, newButton] { addSubview(view) }
+        newButtonCircle.wantsLayer = true
+        for view in [track, scrollView, newButtonCircle, newButton] { addSubview(view) }
         setAccessibilityElement(true)
         setAccessibilityRole(.tabGroup)
         registerForDraggedTypes([.paneTab] + FileDrop.types)
@@ -155,7 +156,12 @@ final class PaneTabStrip: NSView, ColorThemeUpdating, NSDraggingSource {
         }
         if keepVisible, let selected { row.scrollToVisible(selected.frame) }
         newButton.frame = NSRect(x: visibleWidth, y: 0, width: Self.newButtonWidth, height: bounds.height)
+        let circleDiameter: CGFloat = 20
+        newButtonCircle.frame = NSRect(x: newButton.frame.midX - circleDiameter / 2, y: newButton.frame.midY - circleDiameter / 2,
+                                       width: circleDiameter, height: circleDiameter)
+        newButtonCircle.layer?.cornerRadius = circleDiameter / 2
         track.frame = NSRect(x: 2, y: 3, width: max(0, visibleWidth - 4), height: bounds.height - 6)
+        track.layer?.cornerRadius = track.frame.height / 2
     }
 
     private func target(at point: NSPoint) -> Target? {
@@ -339,6 +345,8 @@ final class PaneTabStrip: NSView, ColorThemeUpdating, NSDraggingSource {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             layer?.backgroundColor = ThemeStyle.surface(.content).cgColor
             track.layer?.backgroundColor = ThemeStyle.iconSelection.cgColor
+            newButtonCircle.layer?.backgroundColor = (effectiveAppearance.isDark
+                ? NSColor(white: 1, alpha: 0.10) : NSColor(white: 1, alpha: 0.55)).cgColor
         }
         for tab in tabs.values { tab.updateColorTheme() }
     }
@@ -427,6 +435,7 @@ private final class PaneTabView: NSView, ColorThemeUpdating {
     override func layout() {
         super.layout()
         pill.frame = NSRect(x: 4, y: 3, width: max(0, bounds.width - 8), height: bounds.height - 6)
+        pill.layer?.cornerRadius = pill.frame.height / 2
         icon.frame = NSRect(x: 12, y: (bounds.height - 14) / 2, width: 14, height: 14)
         let trailing = closeFrame?.minX ?? bounds.width - 12
         let height = label.intrinsicContentSize.height

@@ -100,15 +100,18 @@ final class BrowserPathBarView: NSView {
         iconView.image = icon(for: part.path)
         iconView.imageScaling = .scaleProportionallyDown
         iconView.frame = NSRect(x: 0, y: 0, width: 16, height: 16)
+        let font = NSFont.systemFont(ofSize: 11, weight: isCurrent ? .medium : .regular)
+        let textSize = (part.name as NSString).size(withAttributes: [.font: font])
+        let textWidth = ceil(textSize.width) + 1
+        let textHeight = ceil(textSize.height)
         let name = NSTextField(labelWithString: part.name)
-        name.font = .systemFont(ofSize: 11, weight: isCurrent ? .medium : .regular)
+        name.font = font
         name.textColor = isCurrent ? .labelColor : .secondaryLabelColor
-        name.lineBreakMode = .byTruncatingTail
-        let textWidth = ceil(name.intrinsicContentSize.width)
+        name.lineBreakMode = .byClipping
+        name.cell?.truncatesLastVisibleLine = false
         let width = 16 + 4 + textWidth
         let item = NSView(frame: NSRect(x: 0, y: 0, width: width, height: 16))
-        name.frame = NSRect(x: 20, y: (16 - ceil(name.intrinsicContentSize.height)) / 2, width: textWidth,
-                            height: ceil(name.intrinsicContentSize.height))
+        name.frame = NSRect(x: 20, y: (16 - textHeight) / 2, width: textWidth, height: textHeight)
         item.addSubview(iconView)
         item.addSubview(name)
         return Piece(view: item, width: width, separator: false)

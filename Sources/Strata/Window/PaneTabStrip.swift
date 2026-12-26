@@ -346,8 +346,7 @@ final class PaneTabStrip: NSView, ColorThemeUpdating, NSDraggingSource {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             layer?.backgroundColor = ThemeStyle.surface(.content).cgColor
             track.layer?.backgroundColor = ThemeStyle.iconSelection.cgColor
-            newButtonCircle.layer?.backgroundColor = (effectiveAppearance.isDark
-                ? NSColor(white: 1, alpha: 0.10) : NSColor(white: 1, alpha: 0.55)).cgColor
+            newButtonCircle.layer?.backgroundColor = ThemeStyle.surface(tab: .newButton).cgColor
         }
         for tab in tabs.values { tab.updateColorTheme() }
     }
@@ -463,10 +462,10 @@ private final class PaneTabView: NSView, ColorThemeUpdating {
             let revealed = closeButton.alphaValue > 0
             if isShown {
                 pill.isHidden = false
-                pill.layer?.backgroundColor = (isDark ? NSColor(white: 0.34, alpha: 1) : .white).cgColor
+                pill.layer?.backgroundColor = ThemeStyle.surface(tab: .active).cgColor
             } else if revealed {
                 pill.isHidden = false
-                pill.layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.07).cgColor
+                pill.layer?.backgroundColor = ThemeStyle.surface(tab: .hover).cgColor
                 pill.layer?.shadowOpacity = 0
             } else {
                 pill.isHidden = true

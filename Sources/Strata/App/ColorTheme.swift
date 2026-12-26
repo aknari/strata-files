@@ -299,6 +299,30 @@ package enum ThemeStyle {
         }
     }
 
+    /// Surfaces of a pane tab: the active capsule sits above the strip track, the new-tab button between them.
+    package enum TabSurface { case active, hover, newButton }
+
+    package static func surface(tab: TabSurface) -> NSColor {
+        let chosen = options, contrast = highContrast
+        switch tab {
+        case .active:
+            return NSColor(name: nil) { appearance in
+                let dark = appearance.isDark
+                if !contrast && !appearance.isHighContrast, chosen.palette != .system, chosen.tintsWindow {
+                    let base = chosen.palette.surface(.content, dark: dark)
+                    return base.blended(withFraction: dark ? 0.24 : 0.55, of: .white) ?? base
+                }
+                return dark ? NSColor(white: 0.34, alpha: 1) : .white
+            }
+        case .hover:
+            return NSColor.labelColor.withAlphaComponent(0.07)
+        case .newButton:
+            return NSColor(name: nil) { appearance in
+                appearance.isDark ? NSColor(white: 1, alpha: 0.10) : NSColor(white: 1, alpha: 0.55)
+            }
+        }
+    }
+
     package static func selection(emphasized: Bool) -> NSColor {
         emphasized ? options.selectionColor(highContrast: highContrast) : iconSelection
     }

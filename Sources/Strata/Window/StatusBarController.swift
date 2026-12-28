@@ -5,10 +5,13 @@ final class StatusBarController: NSSplitViewItemAccessoryViewController {
     private let status: BrowserStatusView
     private let pathBar = BrowserPathBarView()
     private var height: NSLayoutConstraint?
+    /// Asked to go to a folder clicked in the path bar under the file list.
+    var onNavigate: ((URL) -> Void)?
 
     init(clipboard: Clipboard) {
         status = BrowserStatusView(clipboard: clipboard)
         super.init(nibName: nil, bundle: nil)
+        pathBar.onNavigate = { [weak self] url in self?.onNavigate?(url) }
     }
 
     @available(*, unavailable)

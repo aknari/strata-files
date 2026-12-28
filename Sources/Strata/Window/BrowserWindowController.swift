@@ -77,7 +77,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     init(location: URL, selection: [URL] = [], secondPane: URL? = nil, services: BrowserServices, frame: SavedWindowFrame? = nil) {
         self.services = services
         pathBar = PathBar(preferences: services.preferences, places: services.places, index: services.index, copies: services.copies,
-                          names: services.folderNames, clipboard: services.clipboard)
+                          names: services.folderNames, clipboard: services.clipboard, compact: true, remote: services.remote)
         let first = Pane(location: location, services: services)
         sides = [PaneSide(first)]
         pane = first
@@ -139,6 +139,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         }
         pathBar.onNavigate = { [weak self] url, select in self?.navigate(to: url, select: select) }
         pathBar.onFinishEditing = { [weak self] in self?.focusList() }
+        pathBar.onOpenConnection = { [weak self] connection in self?.openConnection(connection) }
+        split.status.onNavigate = { [weak self] url in self?.navigate(to: url) }
     }
 
     private func observeChanges() {
@@ -251,9 +253,20 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             go(.folder(url.lexicallyStandardized), in: pane, select: select)
             pane.browser.focus(in: window)
         }
+        pane.host.onNavigate = { [weak self, weak pane] url in
+            guard let self, let pane else { return }
+            activate(pane)
+            go(.folder(url.lexicallyStandardized), in: pane, select: nil)
+            pane.browser.focus(in: window)
+        }
         pane.host.pathBar.onFinishEditing = { [weak self, weak pane] in
             guard let self, let pane else { return }
             pane.browser.focus(in: window)
+        }
+        pane.host.pathBar.onOpenConnection = { [weak self, weak pane] connection in
+            guard let self, let pane else { return }
+            activate(pane)
+            openConnection(connection, in: pane)
         }
         let tab: () -> Bool = { [weak self] in
             guard let self, isDualPane else { return false }

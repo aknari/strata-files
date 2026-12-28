@@ -42,6 +42,16 @@ final class BrowserNavigation {
         }
     }
 
+    /// Gives the compact path bar the first chance at a secondary click the toolbar would otherwise take.
+    @discardableResult func showPathMenu(at point: NSPoint) -> Bool {
+        guard let owner, !owner.isClosed, owner.window != nil else { return false }
+        let bars = [owner.pathBar] + owner.panes.map { $0.host.pathBar }
+        guard let bar = bars.first(where: { bar in
+            !bar.isHiddenOrHasHiddenAncestor && bar.visibleRect.contains(bar.convert(point, from: nil))
+        }) else { return false }
+        return bar.showPathMenu(atWindowPoint: point)
+    }
+
     @discardableResult func handle(_ direction: Direction, at point: NSPoint) -> Bool {
         guard let owner, let pane = pane(at: point) else { return false }
         cancel()
@@ -109,6 +119,7 @@ final class BrowserWindow: NSWindow {
         if (event.type == .rightMouseDown || event.type == .leftMouseDown && event.modifierFlags.contains(.control)),
            toolbar != nil, event.locationInWindow.y >= contentLayoutRect.maxY,
            event.window == nil || event.window === self {
+            if navigation?.showPathMenu(at: event.locationInWindow) == true { return }
             BrowserToolbar.withAlignedContextMenu { super.sendEvent(event) }
             return
         }

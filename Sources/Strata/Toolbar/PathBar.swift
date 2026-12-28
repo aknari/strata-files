@@ -42,6 +42,12 @@ final class PathBar: NSView, NSTextFieldDelegate {
     private let copies: CopyProviders
     private let names: FolderNames
     private let preferences: Prefs
+    private let remote: RemoteServices?
+    /// Asked to open a saved server connection picked in the path menu.
+    var onOpenConnection: ((SavedConnection) -> Void)?
+    /// Shows only the folder on show, with an icon, like Finder's title; a click on it edits the path and a
+    /// secondary click (two fingers on the trackpad) lists the parent folders from the disk.
+    private let compact: Bool
     /// The account folder the first crumb shows as a cloud place, whose icon the bar waits for.
     private var cloudRootPath: String?
     private var showsCloudRoots: Bool
@@ -55,13 +61,16 @@ final class PathBar: NSView, NSTextFieldDelegate {
     var crumbButtons: [CrumbButton] { crumbs.buttons }
 
     init(frame: NSRect = .zero, preferences: Prefs, places: PlaceChecks, index: FileIndex, copies: CopyProviders,
-         names: FolderNames, clipboard: Clipboard, embedded: Bool = false) {
+         names: FolderNames, clipboard: Clipboard, embedded: Bool = false, compact: Bool = false,
+         remote: RemoteServices? = nil) {
         branchPill = GitBranchPill(clipboard: clipboard)
         self.copies = copies
         self.names = names
         self.preferences = preferences
+        self.remote = remote
         showsCloudRoots = preferences.cloudRootCrumbs
         self.embedded = embedded
+        self.compact = compact
         suggestions = PathSuggestions(preferences: preferences, places: places, index: index)
         super.init(frame: frame)
         translatesAutoresizingMaskIntoConstraints = false
@@ -132,7 +141,42 @@ final class PathBar: NSView, NSTextFieldDelegate {
 
     override func mouseDown(with event: NSEvent) {
         onActivate?()
+        if compact, event.modifierFlags.contains(.control), let url, title == nil {
+            showPathMenu(for: url, event: event)
+            return
+        }
         beginEditing()
+    }
+
+    /// Secondary click (two fingers on the trackpad) or Control-click on the bar: the parent folders.
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard compact, title == nil, let url else { return super.menu(for: event) }
+        return pathMenu(for: url)
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        onActivate?()
+        guard compact, let url, title == nil else { return super.rightMouseDown(with: event) }
+        showPathMenu(for: url, event: event)
+    }
+
+    override func otherMouseDown(with event: NSEvent) {
+        guard compact, let url, title == nil else { return super.otherMouseDown(with: event) }
+        showPathMenu(for: url, event: event)
+    }
+
+    private func showPathMenu(for url: URL, event: NSEvent) {
+        let menu = pathMenu(for: url)
+        menu.popUp(positioning: nil, at: convert(event.locationInWindow, from: nil), in: self)
+    }
+
+    /// Shows the parent-folder menu at `point`, in window coordinates, when the bar is compact and shows a folder.
+    @discardableResult func showPathMenu(atWindowPoint point: NSPoint) -> Bool {
+        guard compact, title == nil, let url else { return false }
+        onActivate?()
+        let menu = pathMenu(for: url)
+        menu.popUp(positioning: nil, at: convert(point, from: nil), in: self)
+        return true
     }
 
     /// Shows a single non-navigating crumb, for places that aren't folders (Search, Recents).
@@ -160,6 +204,10 @@ final class PathBar: NSView, NSTextFieldDelegate {
             return
         }
         guard let url else { crumbs.show([]); return }
+        if compact {
+            rebuildCompact(url)
+            return
+        }
         let parts = Self.components(of: url, copies: copies, names: names, cloudRoots: showsCloudRoots)
         cloudRootPath = parts.first.flatMap { $0.cloud == nil ? nil : $0.url.path }
         let repoRootPath = gitRoot?.lexicallyStandardized.path
@@ -190,6 +238,156 @@ final class PathBar: NSView, NSTextFieldDelegate {
         crumbs.show(steps)
     }
 
+    /// One crumb with the folder on show, its icon and name, and the branch pill when it's in a repository.
+    private func rebuildCompact(_ url: URL) {
+        let parts = Self.components(of: url, copies: copies, names: names, cloudRoots: false, fromDisk: true)
+        guard let part = parts.last else { crumbs.show([]); return }
+        let title = part.title.isEmpty ? Places.displayName(part.url, copies: copies, names: names) : part.title
+        let folderIcon = part.cloud == nil ? nil : Self.smallIcon(for: part.url.path)
+        let crumb = CrumbButton(title: title, symbol: part.cloud == nil ? part.symbol : nil, emphasized: true,
+                                cloud: part.cloud, icon: folderIcon)
+        if part.cloud == nil, part.symbol == nil, let icon = Self.smallIcon(for: part.url.path) {
+            crumb.image = icon
+            crumb.imagePosition = .imageLeading
+            crumb.imageHugsTitle = true
+        }
+        crumb.destination = part.url
+        crumb.toolTip = Format.tildePath(part.url)
+        crumb.target = self
+        crumb.action = #selector(compactCrumbClicked(_:))
+        crumb.pathMenuProvider = { [weak self] in
+            guard let self, let url = self.url else { return nil }
+            return self.pathMenu(for: url)
+        }
+        var step = PathBreadcrumbs.Step(button: crumb)
+        if gitRoot != nil { step.branch = branchPill }
+        crumbs.show([step])
+    }
+
+    @objc private func compactCrumbClicked(_ sender: CrumbButton) {
+        onActivate?()
+        beginEditing()
+    }
+
+    /// The folders from the disk down to `url`, in order; the current folder is shown strong and does nothing.
+    func pathMenu(for url: URL) -> NSMenu {
+        let parts = Self.components(of: url, copies: copies, names: names, cloudRoots: false, fromDisk: true)
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let computer = computerMenuItem()
+        if computer.isEnabled { menu.addItem(computer) }
+        for (index, part) in parts.enumerated() {
+            let isCurrent = index == parts.count - 1
+            let title = part.title.isEmpty ? Places.displayName(part.url, copies: copies, names: names) : part.title
+            let item = NSMenuItem(title: title, action: isCurrent ? nil : #selector(pathMenuItemPicked(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = part.url
+            item.image = menuIcon(for: part)
+            if #available(macOS 27.0, *) { item.preferredImageVisibility = .visible }
+            item.isEnabled = !isCurrent
+            if isCurrent {
+                item.attributedTitle = NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold)])
+            }
+            menu.addItem(item)
+        }
+        let connections = savedConnections()
+        if !connections.isEmpty {
+            menu.addItem(.separator())
+            for connection in connections {
+                let row = NSMenuItem(title: connection.name, action: #selector(savedConnectionPicked(_:)), keyEquivalent: "")
+                row.target = self
+                row.representedObject = connection
+                row.image = connectionIcon(for: connection)
+                if #available(macOS 27.0, *) { row.preferredImageVisibility = .visible }
+                menu.addItem(row)
+            }
+        }
+        return menu
+    }
+
+    @objc private func pathMenuItemPicked(_ sender: NSMenuItem) {
+        guard let target = sender.representedObject as? URL else { return }
+        onActivate?()
+        onNavigate?(target, nil)
+    }
+
+    /// The computer, like Finder's top path entry: it opens `/Volumes`, which lists every mounted disk.
+    private func computerMenuItem() -> NSMenuItem {
+        let title = Host.current().localizedName ?? ProcessInfo.processInfo.hostName
+        let item = NSMenuItem(title: title, action: #selector(pathMenuItemPicked(_:)), keyEquivalent: "")
+        item.target = self
+        item.representedObject = URL(filePath: "/Volumes", directoryHint: .isDirectory)
+        item.image = computerIcon()
+        if #available(macOS 27.0, *) { item.preferredImageVisibility = .visible }
+        item.isEnabled = true
+        return item
+    }
+
+    private func computerIcon() -> NSImage? {
+        if let image = NSImage(named: NSImage.computerName) {
+            let copy = (image.copy() as? NSImage) ?? image
+            copy.size = NSSize(width: 16, height: 16)
+            return copy
+        }
+        return NSImage(systemSymbolName: "desktopcomputer", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 13, weight: .regular))
+    }
+
+    /// The folder's real Finder icon, like the ones in Finder's path menu; a symbol when the path is not on disk.
+    private func menuIcon(for part: Crumb) -> NSImage? {
+        menuIcon(for: part.url, symbol: part.symbol, cloud: part.cloud)
+    }
+
+    private func menuIcon(for url: URL, symbol: String?, cloud: CloudProvider?) -> NSImage? {
+        if FileManager.default.fileExists(atPath: url.path) {
+            let image = NSWorkspace.shared.icon(forFile: url.path)
+            let copy = (image.copy() as? NSImage) ?? image
+            copy.size = NSSize(width: 16, height: 16)
+            return copy
+        }
+        if cloud != nil {
+            return Self.smallIcon(for: url.path)
+                ?? NSImage(systemSymbolName: "cloud.fill", accessibilityDescription: nil)
+        }
+        if let symbol {
+            return NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: 13, weight: .regular))
+        }
+        return Self.smallIcon(for: url.path)
+    }
+
+    /// Saved servers and network shares, as the sidebar's Connections manager lists them.
+    private func savedConnections() -> [SavedConnection] {
+        guard let remote else { return [] }
+        return remote.servers.all.map(SavedConnection.server) + remote.shares.all.map(SavedConnection.share)
+    }
+
+    private func connectionIcon(for connection: SavedConnection) -> NSImage? {
+        let symbol: String
+        switch connection {
+        case .server(let server):
+            symbol = server.kind.isObjectStorage ? "externaldrive.connected.to.line.below" : "server.rack"
+        case .share:
+            symbol = "network"
+        }
+        return NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 13, weight: .regular))
+    }
+
+    @objc private func savedConnectionPicked(_ sender: NSMenuItem) {
+        guard let connection = sender.representedObject as? SavedConnection else { return }
+        onActivate?()
+        onOpenConnection?(connection)
+    }
+
+    /// A folder's icon at 16 points, for a crumb or a menu row.
+    private static func smallIcon(for path: String) -> NSImage? {
+        let image = IconCache.shared.icon(forPath: path, folder: true)
+        let copy = (image.copy() as? NSImage) ?? image
+        copy.size = NSSize(width: 16, height: 16)
+        return copy
+    }
+
     /// Finder's names arrived for folders along the path: the crumbs show them.
     @objc private func namesRead(_ notification: Notification) {
         guard !isEditing, title == nil, let path = url?.path,
@@ -198,11 +396,11 @@ final class PathBar: NSView, NSTextFieldDelegate {
         rebuild()
     }
 
-    /// The cloud account's own icon (Dropbox's, iCloud's) arrived: its crumb shows it.
+    /// The cloud account's own icon (Dropbox's, iCloud's), or the current folder's icon, arrived: it shows.
     @objc private func iconsLoaded(_ notification: Notification) {
-        guard !isEditing, title == nil, let cloudRootPath,
-              let paths = notification.userInfo?["paths"] as? Set<String>, paths.contains(cloudRootPath) else { return }
-        rebuild()
+        guard !isEditing, title == nil, let paths = notification.userInfo?["paths"] as? Set<String> else { return }
+        if let cloudRootPath, paths.contains(cloudRootPath) { rebuild(); return }
+        if compact, let path = url?.path, paths.contains(path) { rebuild() }
     }
 
     /// Settings ▸ Appearance ▸ Folders ▸ Show cloud folders as their own place.
@@ -222,7 +420,7 @@ final class PathBar: NSView, NSTextFieldDelegate {
     typealias Crumb = (title: String, url: URL, symbol: String?, cloud: CloudProvider?)
 
     private static func components(of url: URL, depth: Int = 0, copies: CopyProviders, names: FolderNames,
-                                   cloudRoots: Bool) -> [Crumb] {
+                                   cloudRoots: Bool, fromDisk: Bool = false) -> [Crumb] {
         // Containers, then a container, then its folders from `/`.
         if let folder = copies.containerCopies.containersFolder(of: url) {
             return [(String(localized: "Containers", comment: "Sidebar section title: Docker containers"), folder, "shippingbox", nil)]
@@ -237,10 +435,10 @@ final class PathBar: NSView, NSTextFieldDelegate {
         // (an archive opened from inside another one nests, a few levels at most).
         if depth < 8, let (archive, top) = ArchiveCache.archive(containing: url) {
             return components(of: archive.deletingLastPathComponent(), depth: depth + 1, copies: copies, names: names,
-                              cloudRoots: cloudRoots)
+                              cloudRoots: cloudRoots, fromDisk: fromDisk)
                 + [(archive.lastPathComponent, top, "archivebox", nil)] + steps(of: url, below: top)
         }
-        return localComponents(of: url, copies: copies, names: names, cloudRoots: cloudRoots)
+        return localComponents(of: url, copies: copies, names: names, cloudRoots: cloudRoots, fromDisk: fromDisk)
     }
 
     /// Each folder from `top` (not included) down to `url`, by its own name.
@@ -259,12 +457,12 @@ final class PathBar: NSView, NSTextFieldDelegate {
     /// one "Trash" step. With `cloudRoots`, a cloud account (Dropbox, iCloud Drive…) starts the path in place of
     /// Home › Library › CloudStorage.
     static func localComponents(of url: URL, copies: CopyProviders, names: FolderNames, home homeFolder: URL = Places.home,
-                                cloudRoots: Bool) -> [Crumb] {
+                                cloudRoots: Bool, fromDisk: Bool = false) -> [Crumb] {
         let path = url.lexicallyStandardized.path
         let home = homeFolder.lexicallyStandardized.path
         var parts: [Crumb] = []
         let root: String
-        if cloudRoots, let (account, provider) = CloudFolders.cloudRoot(for: url, home: homeFolder),
+        if !fromDisk, cloudRoots, let (account, provider) = CloudFolders.cloudRoot(for: url, home: homeFolder),
            case let top = account.lexicallyStandardized.path, path == top || path.hasPrefix(top + "/") {
             root = top
             let account = URL(filePath: top, directoryHint: .isDirectory)
@@ -273,7 +471,7 @@ final class PathBar: NSView, NSTextFieldDelegate {
                 name = String(localized: "iCloud Drive", comment: "Path bar: the iCloud Drive folder")
             }
             parts.append((name, account, nil, provider))
-        } else if path == home || path.hasPrefix(home + "/") {
+        } else if !fromDisk, path == home || path.hasPrefix(home + "/") {
             root = home
             // Icon only, unless home is the folder being shown.
             let homeURL = URL(filePath: home, directoryHint: .isDirectory)
@@ -545,6 +743,8 @@ final class PathBar: NSView, NSTextFieldDelegate {
 final class CrumbButton: NSButton {
     static let minimumCloudWidth: CGFloat = 44
     var destination: URL?
+    /// Builds the menu a secondary click (or Control-click) on this crumb shows; nil keeps the usual behavior.
+    var pathMenuProvider: (() -> NSMenu?)?
     /// The cloud account this crumb stands for: it sits in a pill of the service's color.
     let cloud: CloudProvider?
     private var tracking: NSTrackingArea?
@@ -591,6 +791,29 @@ final class CrumbButton: NSButton {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard let pathMenuProvider else { return super.menu(for: event) }
+        return pathMenuProvider()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if event.modifierFlags.contains(.control), let menu = pathMenuProvider?() {
+            menu.popUp(positioning: nil, at: convert(event.locationInWindow, from: nil), in: self)
+            return
+        }
+        super.mouseDown(with: event)
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        guard let pathMenuProvider, let menu = pathMenuProvider() else { return super.rightMouseDown(with: event) }
+        menu.popUp(positioning: nil, at: convert(event.locationInWindow, from: nil), in: self)
+    }
+
+    override func otherMouseDown(with event: NSEvent) {
+        guard let pathMenuProvider, let menu = pathMenuProvider() else { return super.otherMouseDown(with: event) }
+        menu.popUp(positioning: nil, at: convert(event.locationInWindow, from: nil), in: self)
+    }
 
     override var intrinsicContentSize: NSSize {
         var size = super.intrinsicContentSize
@@ -785,6 +1008,7 @@ final class ChevronButton: NSButton {
             let icon = (folderIcon.copy() as? NSImage) ?? folderIcon
             icon.size = NSSize(width: 16, height: 16)
             item.image = icon
+            if #available(macOS 27.0, *) { item.preferredImageVisibility = .visible }
             menu.addItem(item)
         }
         if folders.isEmpty {

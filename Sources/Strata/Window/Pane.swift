@@ -142,6 +142,8 @@ final class PaneHostViewController: NSViewController {
     let browser: BrowserViewController
     let pathBar: PathBar
     var onActivate: (() -> Void)?
+    /// Asked to go to a folder clicked in this pane's path bar under the list.
+    var onNavigate: ((URL) -> Void)?
     private let header: PaneHeaderView
     private let status: BrowserStatusView
     private let statusBar = NSView()
@@ -158,9 +160,10 @@ final class PaneHostViewController: NSViewController {
         status = BrowserStatusView(clipboard: services.clipboard)
         pathBar = PathBar(preferences: services.preferences, places: services.places, index: services.index, copies: services.copies,
                           names: services.folderNames, clipboard: services.clipboard,
-                          embedded: true)
+                          embedded: true, compact: true, remote: services.remote)
         header = PaneHeaderView(pathBar: pathBar)
         super.init(nibName: nil, bundle: nil)
+        footerPathBar.onNavigate = { [weak self] url in self?.onNavigate?(url) }
     }
 
     @available(*, unavailable)

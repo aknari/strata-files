@@ -40,6 +40,8 @@ struct BrowserContextMenu {
         var canOpenInNewTab = false
         var favoriteTags: [FinderTag] = []
         var isInRepository = false
+        /// The selection is a mounted volume that may be ejected now.
+        var canEject = false
     }
 
     let facts: Facts
@@ -86,6 +88,7 @@ struct BrowserContextMenu {
             if facts.hasArchives { add(.extract, title: facts.extractTitle, to: menu) }
             add(.duplicate, to: menu)
             if !reachesIntoTrash { add(.moveToTrash, to: menu) }
+            if facts.canEject { addEject(to: menu) }
         }
         menu.addItem(.separator())
         add(.copy, to: menu)
@@ -111,6 +114,10 @@ struct BrowserContextMenu {
         let item = command.menuItem(title: title, target: target, withShortcut: false)
         item.image = command.image
         menu.addItem(item)
+    }
+
+    private func addEject(to menu: NSMenu) {
+        menu.addItem(StrataCommand.ejectVolume.menuItem(target: nil, withShortcut: false))
     }
 
     private func addEmptyTrash(to menu: NSMenu) {

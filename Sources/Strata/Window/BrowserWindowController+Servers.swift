@@ -27,6 +27,15 @@ extension BrowserWindowController {
         contentViewController?.presentAsSheet(manager)
     }
 
+    /// Opens a saved server or share picked in a path menu, in the pane that asked for it.
+    func openConnection(_ connection: SavedConnection, in origin: Pane? = nil) {
+        guard connection.isCurrent(in: services.remote) else { return }
+        switch connection {
+        case .server(let server): openServer(server, in: origin)
+        case .share(let share): openShare(share, in: origin)
+        }
+    }
+
     func editConnection(_ connection: SavedConnection) {
         guard let window, window.attachedSheet == nil else { return }
         contentViewController?.presentAsSheet(serverController(editing: connection))

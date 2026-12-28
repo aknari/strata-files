@@ -121,7 +121,8 @@ extension BrowserViewController {
             canOpenInNewTab: selected.count == 1 && selected[0].isFolder
                 && !isOnServer && !isInsideArchive && !isInContainerCopy && !Trash.contains(selected[0].url),
             favoriteTags: services.tags.catalog.favorites,
-            isInRepository: directory.flatMap(services.git.repository(containing:)) != nil)
+            isInRepository: directory.flatMap(services.git.repository(containing:)) != nil,
+            canEject: !services.volumeEjector.ejectable(selected.map(\.url)).isEmpty)
     }
 
     /// Checkmarks for the tags every item has (not worked out for huge selections: each item would be read).
